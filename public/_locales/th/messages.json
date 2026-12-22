@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "TransReel – ซับสองภาษา AI"
+  },
+  "extDescription": {
+    "message": "ซับสองภาษา AI (BYOK) สำหรับ YouTube, Netflix, X และพอดแคสต์บนเว็บ พร้อมถอดเสียงและแปลแบบเรียลไทม์"
+  },
+  "cmdToggleSubtitles": {
+    "message": "เปิด / ปิดซับสองภาษา"
+  },
+  "cmdToggleSidebar": {
+    "message": "เปิด / ปิดแถบบทซับ"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "TransReel – AI 이중 자막"
+  },
+  "extDescription": {
+    "message": "YouTube, Netflix, X, 웹 팟캐스트용 BYOK AI 이중 자막 확장 프로그램. 실시간 음성 인식 및 번역 지원."
+  },
+  "cmdToggleSubtitles": {
+    "message": "이중 자막 켜기 / 끄기"
+  },
+  "cmdToggleSidebar": {
+    "message": "대본 사이드바 전환"
+  }
+}

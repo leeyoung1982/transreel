@@ -1,0 +1,18 @@
+[Unit]
+Description=Butea ASR local Whisper service (WS /ws + OpenAI /v1/audio/transcriptions, port 8082)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/path/to/butea-asr/start.sh
+StandardOutput=append:/path/to/logs/butea-asr.log
+StandardError=append:/path/to/logs/butea-asr.log
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target

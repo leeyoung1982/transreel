@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "TransReel – AI 二言語字幕"
+  },
+  "extDescription": {
+    "message": "YouTube・Netflix・X・ポッドキャスト対応の BYOK AI 二言語字幕。リアルタイム音声認識と翻訳をサポート。"
+  },
+  "cmdToggleSubtitles": {
+    "message": "二言語字幕のオン / オフ"
+  },
+  "cmdToggleSidebar": {
+    "message": "スクリプトサイドバー切替"
+  }
+}

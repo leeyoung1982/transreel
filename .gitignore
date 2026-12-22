@@ -1,0 +1,12 @@
+node_modules/
+.wxt/
+.output/
+dist/
+.DS_Store
+*.zip
+*.log
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.env.*

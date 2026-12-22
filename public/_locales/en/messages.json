@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "TransReel – AI Bilingual Subtitles"
+  },
+  "extDescription": {
+    "message": "BYOK AI bilingual subtitles for YouTube, Netflix, X, and web podcasts with live speech-to-text transcription and translation."
+  },
+  "cmdToggleSubtitles": {
+    "message": "Toggle bilingual subtitles"
+  },
+  "cmdToggleSidebar": {
+    "message": "Toggle transcript sidebar"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "TransReel – AI 雙語字幕"
+  },
+  "extDescription": {
+    "message": "BYOK AI 影音雙語字幕：支援 YouTube、Netflix、X 雙語對照與網頁 Podcast／即時語音轉寫翻譯。"
+  },
+  "cmdToggleSubtitles": {
+    "message": "開啟 / 關閉雙語字幕"
+  },
+  "cmdToggleSidebar": {
+    "message": "展開 / 收起逐字稿側邊欄"
+  }
+}
