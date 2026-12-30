@@ -53,6 +53,7 @@ describe('netflix manifest extraction', () => {
     expect(tracks).toHaveLength(2);
     expect(tracks[0].lang).toBe('en');
     expect(tracks[0].format).toBe('ttml');
+    expect(tracks[0].isCC).toBe(false);
     expect(tracks[0].urls).toEqual([
       'https://imsc.nflxvideo.net/en.xml',
       'https://dfxp.nflxvideo.net/en.xml',
@@ -60,6 +61,51 @@ describe('netflix manifest extraction', () => {
     ]);
     expect(tracks[1].lang).toBe('zh-Hans');
     expect(tracks[1].isForced).toBe(true);
+  });
+
+  it('detects broadened forced tracks and CC/SDH tracks accurately', () => {
+    const tracks = extractTracks([
+      {
+        id: 'f1',
+        language: 'en',
+        subType: 'FORCED',
+        ttDownloadables: { 'imsc1.1': 'https://imsc.nflxvideo.net/f1.xml' },
+      },
+      {
+        id: 'f2',
+        language: 'es',
+        new_track_id: 'T:2:0;1;es;0;1;|forced',
+        ttDownloadables: { 'imsc1.1': 'https://imsc.nflxvideo.net/f2.xml' },
+      },
+      {
+        id: 'f3',
+        language: 'fr',
+        languageDescription: 'French (Forced)',
+        ttDownloadables: { 'imsc1.1': 'https://imsc.nflxvideo.net/f3.xml' },
+      },
+      {
+        id: 'cc1',
+        language: 'en',
+        rawTrackType: 'closedcaptions',
+        languageDescription: 'English [CC]',
+        ttDownloadables: { 'imsc1.1': 'https://imsc.nflxvideo.net/cc1.xml' },
+      },
+      {
+        id: 'cc2',
+        language: 'en',
+        trackType: 'ASSISTIVE',
+        languageDescription: 'English',
+        ttDownloadables: { 'imsc1.1': 'https://imsc.nflxvideo.net/cc2.xml' },
+      },
+    ]);
+
+    expect(tracks.map((t) => [t.id, t.isForced, t.isCC])).toEqual([
+      ['f1', true, false],
+      ['f2', true, false],
+      ['f3', true, false],
+      ['cc1', false, true],
+      ['cc2', false, true],
+    ]);
   });
 
   it('finds deeply nested timedtexttracks and propagates parent movieId', () => {

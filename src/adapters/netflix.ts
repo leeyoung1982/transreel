@@ -20,7 +20,7 @@ import { alignDualTracks, mergeCues } from '@/core/parsers/cue-merger';
 import { LookaheadScheduler } from '@/core/engine/lookahead';
 import { SubtitleSessionController } from '@/core/engine/controller';
 import { getSettings, updateSubtitlePrefs } from '@/core/storage/settings';
-import { dispatchTranslateBatch, findBestTargetTrack, sendBg, targetLangMatches } from './transport';
+import { dispatchTranslateBatch, findBestTargetTrack, logDiag, sendBg, targetLangMatches } from './transport';
 import { resolveOverlayAnchor } from '@/ui/mount-player-ui';
 import { defaultTargetLang, t } from '@/core/i18n';
 
@@ -446,6 +446,17 @@ export class NetflixAdapter implements MediaAdapter {
 
       const effectiveStrategy =
         loadedNativeTarget && this.activeStrategy === 'native-dual' ? 'native-dual' : 'ai';
+
+      logDiag('info', 'netflix', 'cues-ready', this.movieId, {
+        srcLang: sourceTrack.lang,
+        srcLabel: sourceTrack.label,
+        srcCC: Boolean(sourceTrack.isCC),
+        srcFormat: sourceTrack.format || 'unknown',
+        rawCues: srcParsed.cues.length,
+        cues: cues.length,
+        hasNativeTarget: loadedNativeTarget,
+        tgtLang: loadedNativeTarget && targetTrack ? targetTrack.lang : null,
+      });
 
       this.controller.setCues(cues, {
         strategy: effectiveStrategy,

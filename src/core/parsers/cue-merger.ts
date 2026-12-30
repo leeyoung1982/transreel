@@ -127,15 +127,27 @@ export function splitOversizedRawCue(cue: RawCue, maxChars = 110): RawCue[] {
   return out;
 }
 
-function joinText(a: string, b: string): string {
+const PREFIX_BOUNDARY_RE = /[\s,.;:!?—–\-]/;
+
+function isWordBoundaryPrefix(full: string, prefix: string): boolean {
+  if (!prefix || !full.startsWith(prefix)) return false;
+  if (full.length === prefix.length) return true;
+  const last = prefix.slice(-1);
+  const next = full[prefix.length];
+  if (CJK_RE.test(last) || CJK_RE.test(next)) return true;
+  return PREFIX_BOUNDARY_RE.test(last) || PREFIX_BOUNDARY_RE.test(next);
+}
+
+function joinText(a: string, b: string, allowPrefixReplace = false): string {
   const left = a.trim();
   const right = b.trim();
   if (!left) return right;
   if (!right) return left;
-  if (right.startsWith(left)) return right;
+  if (left === right) return left;
+  if (allowPrefixReplace && isWordBoundaryPrefix(right, left)) return right;
+  if (allowPrefixReplace && isWordBoundaryPrefix(left, right)) return left;
   // Avoid doubling CJK spaces
-  const cjkEdge = /[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(left.slice(-1)) &&
-    /[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(right[0]);
+  const cjkEdge = CJK_RE.test(left.slice(-1)) && CJK_RE.test(right[0]);
   return cjkEdge ? `${left}${right}` : `${left} ${right}`;
 }
 
@@ -152,7 +164,14 @@ export function mergeCues(raw: RawCue[], opts?: MergeOptions): Cue[] {
       text: c.text.replace(/\s+/g, ' ').trim(),
     }))
     .filter((c) => c.text.length > 0)
-    .flatMap((c) => splitOversizedRawCue(c, maxChars))
+    .flatMap((c) => {
+      if (isAsr) return splitOversizedRawCue(c, maxChars);
+      const durMs = c.endMs - c.startMs;
+      if (weightedLength(c.text) > Math.max(maxChars * 2, 220) && durMs >= 8_000) {
+        return splitOversizedRawCue(c, maxChars);
+      }
+      return [c];
+    })
     .sort((a, b) => a.startMs - b.startMs);
 
   const merged: RawCue[] = [];
@@ -163,8 +182,8 @@ export function mergeCues(raw: RawCue[], opts?: MergeOptions): Cue[] {
       continue;
     }
 
-    // Deduplicate identical consecutive cues
-    if (prev.text === cue.text) {
+    // Deduplicate identical consecutive cues only when adjacent/overlapping
+    if (prev.text === cue.text && cue.startMs <= prev.endMs + 250) {
       prev.endMs = Math.max(prev.endMs, cue.endMs);
       continue;
     }
@@ -175,9 +194,19 @@ export function mergeCues(raw: RawCue[], opts?: MergeOptions): Cue[] {
       const combinedDur = cue.endMs - prev.startMs;
       const endsSentence = SENTENCE_END_RE.test(prev.text);
 
-      // Handle rolling ASR prefix growth ("hello" -> "hello world")
-      if (cue.text.startsWith(prev.text) && combinedDur <= maxDurationMs) {
+      // Handle rolling ASR prefix growth ("hello" -> "hello world") without eating partial words ("No" -> "Nobody")
+      if (
+        isWordBoundaryPrefix(cue.text, prev.text) &&
+        cue.startMs <= prev.endMs + 250 &&
+        combinedDur <= maxDurationMs
+      ) {
         prev.text = cue.text;
+        prev.endMs = Math.max(prev.endMs, cue.endMs);
+        continue;
+      }
+
+      if (cue.startMs === prev.startMs) {
+        prev.text = joinText(prev.text, cue.text, true);
         prev.endMs = Math.max(prev.endMs, cue.endMs);
         continue;
       }
@@ -188,7 +217,19 @@ export function mergeCues(raw: RawCue[], opts?: MergeOptions): Cue[] {
         combinedLen <= maxChars &&
         combinedDur <= maxDurationMs
       ) {
-        prev.text = joinText(prev.text, cue.text);
+        prev.text = joinText(prev.text, cue.text, true);
+        prev.endMs = Math.max(prev.endMs, cue.endMs);
+        continue;
+      }
+    } else if (cue.startMs < prev.endMs) {
+      const startDelta = cue.startMs - prev.startMs;
+      const overlapMs = Math.min(prev.endMs, cue.endMs) - cue.startMs;
+      if (
+        startDelta <= 300 ||
+        (startDelta < 450 && overlapMs >= 400) ||
+        (cue.endMs <= prev.endMs && startDelta < 800)
+      ) {
+        prev.text = joinText(prev.text, cue.text, false);
         prev.endMs = Math.max(prev.endMs, cue.endMs);
         continue;
       }
@@ -230,9 +271,10 @@ export function mergeIncrementalCues(
   for (const inc of incomingMerged) {
     const incDur = Math.max(1, inc.endMs - inc.startMs);
     const overlapsExisting = existing.some((ex) => {
-      if (Math.abs(ex.startMs - inc.startMs) < 600) return true;
+      if (ex.original === inc.original && Math.abs(ex.startMs - inc.startMs) < 400) return true;
       const overlap = Math.min(ex.endMs, inc.endMs) - Math.max(ex.startMs, inc.startMs);
-      return overlap > 0 && overlap / incDur >= 0.6;
+      if (overlap <= 0) return false;
+      return overlap / incDur >= 0.6 || (Math.abs(ex.startMs - inc.startMs) < 600 && overlap >= 200);
     });
     if (overlapsExisting) continue;
     dedupedIncoming.push({

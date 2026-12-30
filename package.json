@@ -1,6 +1,6 @@
 {
   "name": "transreel",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "TransReel — BYOK AI bilingual subtitles extension (YouTube / Netflix / X / web podcasts)",
   "type": "module",

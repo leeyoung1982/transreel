@@ -29,6 +29,7 @@ export interface TrackInfo {
   label: string;
   isAsr?: boolean;
   isForced?: boolean;
+  isCC?: boolean;
   url?: string;
   urls?: string[];
   format?: 'json3' | 'xml' | 'ttml' | 'webvtt';

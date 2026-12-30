@@ -14,7 +14,7 @@ import {
   resolveTweetIdFromDom,
   type XVideoMeta,
 } from '@/core/parsers/x-media';
-import { parseWebVtt } from '@/core/parsers/netflix-ttml';
+import { parseWebVtt, stripVttTags } from '@/core/parsers/netflix-ttml';
 import { mergeCues } from '@/core/parsers/cue-merger';
 import { LookaheadScheduler } from '@/core/engine/lookahead';
 import { SubtitleSessionController } from '@/core/engine/controller';
@@ -1020,7 +1020,7 @@ export class XAdapter implements MediaAdapter {
     const raw: RawCue[] = [];
     for (let j = 0; j < track.cues.length; j++) {
       const c = track.cues[j] as VTTCue;
-      const text = String(c.text || '').replace(/<[^>]+>/g, '').trim();
+      const text = stripVttTags(String(c.text || '')).trim();
       if (text && c.endTime > c.startTime) {
         raw.push({
           startMs: Math.round(c.startTime * 1000),

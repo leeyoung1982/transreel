@@ -51,7 +51,7 @@ export default defineConfig({
     default_locale: 'en',
     name: '__MSG_extName__',
     short_name: 'TransReel',
-    version: '1.0.0',
+    version: '1.0.1',
     description: '__MSG_extDescription__',
     minimum_chrome_version: '116',
     permissions: ['activeTab', 'storage', 'tabs', 'tabCapture', 'offscreen', 'sidePanel', 'scripting'],

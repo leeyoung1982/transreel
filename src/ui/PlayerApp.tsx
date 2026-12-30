@@ -6,6 +6,7 @@ import { SubtitleOverlay } from './components/SubtitleOverlay';
 import { WordCard } from './components/WordCard';
 import { TranscriptSidebar } from './components/TranscriptSidebar';
 import { ControlDock } from './components/ControlDock';
+import { SubtitleTimelineBar } from './components/SubtitleTimelineBar';
 
 interface Props {
   controller: SubtitleSessionController;
@@ -124,6 +125,20 @@ export function PlayerApp({ controller, sidebarContainer }: Props) {
         <WordCard lookup={snapshot.wordLookup} onClose={handleCloseWord} />
       )}
 
+      {(snapshot.platform === 'netflix' || snapshot.platform === 'youtube') &&
+        !snapshot.compactLayout &&
+        snapshot.displayMode !== 'off' &&
+        snapshot.showTimeline &&
+        snapshot.cues.length > 0 &&
+        !snapshot.liveAsr?.active && (
+          <SubtitleTimelineBar
+            controller={controller}
+            snapshot={snapshot}
+            containerWidth={containerWidth}
+            onSeekCue={(idx) => controller.seekToCue(idx)}
+          />
+        )}
+
       {(snapshot.cues.length > 0 ||
         snapshot.domFallbackMode ||
         snapshot.mediaId ||
@@ -141,6 +156,7 @@ export function PlayerApp({ controller, sidebarContainer }: Props) {
           onToggleBlurTranslation={() => controller.toggleBlurTranslation()}
           onSetStrategy={(s) => controller.setStrategy(s)}
           onToggleSidebar={() => controller.toggleSidebar()}
+          onToggleShowTimeline={() => controller.toggleShowTimeline()}
           onTranscribeMedia={() => controller.triggerTranscribeMedia()}
           onStopLiveAsr={() => {
             void sendBg({ type: 'asr-stop' });

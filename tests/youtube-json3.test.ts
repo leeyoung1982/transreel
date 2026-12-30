@@ -58,8 +58,36 @@ describe('youtube-json3 parser', () => {
     expect(cues).toEqual([{ startMs: 500, endMs: 2000, text: 'Hello world' }]);
   });
 
-  it('decodes numeric hex and decimal entities', () => {
+  it('merges simultaneous overlapping json3 events while clamping rolling sequential cues', () => {
+    const cues = parseYouTubeJson3({
+      events: [
+        { tStartMs: 1000, dDurationMs: 2000, segs: [{ utf8: 'Speaker A' }] },
+        { tStartMs: 1100, dDurationMs: 2100, segs: [{ utf8: 'Speaker B' }] },
+      ],
+    });
+    expect(cues).toEqual([{ startMs: 1000, endMs: 3200, text: 'Speaker A Speaker B' }]);
+  });
+
+  it('parses srv3 XML with mixed text and s children, leading newline, and unpaired br', () => {
+    const xml = `<timedtext><body>
+      <p t="500" d="1500">Hello <s>world</s></p>
+      <p t="2100" d="1200">\n<s>Leading </s><s>newline</s>\n</p>
+      <p t="3500" d="1500">Line one<br>line two</p>
+    </body></timedtext>`;
+    const cues = parseYouTubePayload(xml);
+    expect(cues).toEqual([
+      { startMs: 500, endMs: 2000, text: 'Hello world' },
+      { startMs: 2100, endMs: 3300, text: 'Leading newline' },
+      { startMs: 3500, endMs: 5000, text: 'Line one line two' },
+    ]);
+  });
+
+  it('decodes numeric and named entities without double-decoding or crashing on invalid code points', () => {
     expect(decodeHtmlEntities('&#65;&#x42;&lt;c&gt;')).toBe('AB<c>');
+    expect(decodeHtmlEntities('&amp;lt;tag&amp;gt;')).toBe('&lt;tag&gt;');
+    expect(decodeHtmlEntities('a&nbsp;&mdash;&nbsp;&lsquo;hi&rsquo;&hellip;&#999999999;')).toBe(
+      'a — ‘hi’…&#999999999;',
+    );
   });
 
   it('extracts video IDs across watch, shorts, live, and embed URLs', () => {

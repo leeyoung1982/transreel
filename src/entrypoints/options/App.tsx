@@ -664,7 +664,7 @@ export function App() {
     effectiveHost = '';
   }
 
-  const version = chrome.runtime.getManifest?.().version || '1.0.0';
+  const version = chrome.runtime.getManifest?.().version || '1.0.1';
   const modelList =
     localModels.includes(form.model) || !form.model ? localModels : [form.model, ...localModels];
   const modeDescMap: Record<DisplayMode, string> = {

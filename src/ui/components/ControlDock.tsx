@@ -15,6 +15,7 @@ interface Props {
   onToggleBlurTranslation: () => void;
   onSetStrategy: (strategy: 'native-dual' | 'ai') => void;
   onToggleSidebar: () => void;
+  onToggleShowTimeline: () => void;
   onTranscribeMedia: () => void;
   onStopLiveAsr: () => void;
   onOpenOptions: () => void;
@@ -60,6 +61,7 @@ export function ControlDock({
   onToggleBlurTranslation,
   onSetStrategy,
   onToggleSidebar,
+  onToggleShowTimeline,
   onTranscribeMedia,
   onStopLiveAsr,
   onOpenOptions,
@@ -239,6 +241,26 @@ export function ControlDock({
               }}
             />
           </div>
+
+          {(snapshot.platform === 'netflix' || snapshot.platform === 'youtube') &&
+            !snapshot.compactLayout && (
+              <div className={`bs-pop-row${!isEnabled ? ' bs-pop-dim' : ''}`}>
+                <div>
+                  <div className="bs-pop-title">{t('timelineBar')}</div>
+                  <div className="bs-pop-hint">{t('timelineBarHint')}</div>
+                </div>
+                <button
+                  type="button"
+                  className="bs-pop-switch"
+                  role="switch"
+                  aria-pressed={snapshot.showTimeline && isEnabled}
+                  onClick={() => {
+                    if (!isEnabled) onSetEnabled(true);
+                    onToggleShowTimeline();
+                  }}
+                />
+              </div>
+            )}
 
           {snapshot.hasNativeTarget && (
             <div className={`bs-pop-block${!isEnabled ? ' bs-pop-dim' : ''}`} style={{ marginTop: 6 }}>

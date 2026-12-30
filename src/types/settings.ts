@@ -34,6 +34,7 @@ export interface SubtitlePrefs {
   shortcutsEnabled: boolean;
   sidebarOpenByDefault: boolean;
   bottomOffsetPct: number;
+  showTimeline: boolean;
 }
 
 export interface Settings {
@@ -215,6 +216,7 @@ export const DEFAULT_SUBTITLE_PREFS: SubtitlePrefs = {
   shortcutsEnabled: true,
   sidebarOpenByDefault: false,
   bottomOffsetPct: 8,
+  showTimeline: true,
 };
 
 export const DEFAULT_SETTINGS: Settings = {

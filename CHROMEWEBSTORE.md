@@ -1,8 +1,8 @@
 # Chrome Web Store Listing — TransReel – AI Bilingual Subtitles
 
-> Last Updated: 2026-12-22
-> Version: 1.0.0
-> Package: `dist/transreel-1.0.0-chrome.zip`
+> Last Updated: 2026-12-30
+> Version: 1.0.1
+> Package: `dist/transreel-1.0.1-chrome.zip`
 
 ## Store Listing Metadata
 
@@ -60,7 +60,7 @@ PRIVACY & DATA TRANSPARENCY
 TransReel operates no developer backend servers, requires no account, and contains no ads or analytics. Official dual captions are aligned locally on your device. Your settings, API keys, subtitle cache, and usage estimates stay inside your browser. When you enable AI translation, word lookup, or speech-to-text, only the relevant subtitle text, clicked word, or tab audio is sent directly to the provider you chose.
 
 PERMISSIONS EXPLAINED
-• 站点访问权限（窄白名单 + 按需单域授权）— 仅预配置 YouTube、Netflix、X（及其字幕/媒体 CDN）、内置 AI/ASR 接口与本机 localhost；自定义自建服务或第三方播客站点仅在你主动点击测试或使用时按单域名申请授权。
+• Site access (narrow host list + on-demand optional hosts) — Pre-configured only for YouTube, Netflix, X (and their caption/media CDNs), built-in AI/ASR APIs, and localhost. Custom self-hosted server URLs and third-party podcast sites request single-origin permission only when you click to test or use them.
 • Tab audio capture — Used only when you click to start live speech-to-text subtitles for the active tab.
 • Tabs & scripting — Reads the current tab title and page URL for transcript labeling and locates/syncs playback time on podcast pages when you use the transcript sidebar.
 • Side panel & storage — Displays the live transcript panel beside the page and saves your preferences, keys, and cache locally on your device.
@@ -245,7 +245,7 @@ All promotional assets are stored under `store/screenshots/` (outside `dist/chro
 | Website content | Yes (only when AI translation, word lookup, or cloud ASR is actively enabled) | Yes (direct to user-selected provider; zero off-device traffic for official dual captions or local models) | Perform user-initiated subtitle translation, contextual word lookup, and speech-to-text transcription | Only the specific AI/ASR provider selected and configured by the user |
 
 ### Remote Code & Data Use Certification
-- **Remote code:** No. All JS/CSS/HTML is bundled inside `dist/transreel-1.0.0-chrome.zip`.
+- **Remote code:** No. All JS/CSS/HTML is bundled inside `dist/transreel-1.0.1-chrome.zip`.
 - [x] Data is NOT sold to third parties
 - [x] Data is NOT used for purposes unrelated to the extension's core functionality
 - [x] Data is NOT used for creditworthiness or lending purposes
@@ -268,7 +268,7 @@ All promotional assets are stored under `store/screenshots/` (outside `dist/chro
 
 ## CWS Dashboard Submission Runbook
 
-1. **Package tab:** Upload `dist/transreel-1.0.0-chrome.zip` (version `1.0.0`).
+1. **Package tab:** Upload `dist/transreel-1.0.1-chrome.zip` (version `1.0.1`).
 2. **Store Listing tab:**
    - Primary language `English`: copy **Detailed Description (`en`)**, Category `Productivity`.
    - Upload `en-1..5` (1280×800), `promo-440x280.jpg` (440×280), optional `marquee-1400x560.jpg` (1400×560), and `public/icons/icon128.png` (128×128).
@@ -302,4 +302,5 @@ TransReel is a BYOK (Bring Your Own Key) extension with zero developer servers. 
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| 1.0.0 | 2026-12-22 | Initial public open-source release: YouTube/Netflix/X bilingual subtitles, web podcast live & preloaded ASR with Side Panel SW keep-alive heartbeat, docked transcript sidebar, 6 UI locales, 14 translation targets, BYOK cloud & self-hosted support with narrowed `host_permissions` + on-demand `optional_host_permissions`, SRT/MD export, MIT LICENSE, `support@butea.io`, and GitHub Privacy Policy URL. | Ready for Submit |
+| 1.0.1 | 2026-12-30 | Fixed dropped words/cues in Netflix TTML/WebVTT, YouTube JSON3/XML, and X VTT parsing & overlap merging (plus Netflix track diagnostic logging); added LR-style local sliding dialogue timeline bar for Netflix & YouTube with ControlDock toggle, hover preview, click-to-jump, and native-control lift; added fullscreen quiet-seek and full key interception for `A`/`S`/`D` shortcuts. | Ready for Submit |
+| 1.0.0 | 2026-12-22 | Initial public open-source release: YouTube/Netflix/X bilingual subtitles, web podcast live & preloaded ASR with Side Panel SW keep-alive heartbeat, docked transcript sidebar, 6 UI locales, 14 translation targets, BYOK cloud & self-hosted support with narrowed `host_permissions` + on-demand `optional_host_permissions`, SRT/MD export, MIT LICENSE, `support@butea.io`, and GitHub Privacy Policy URL. | Published |

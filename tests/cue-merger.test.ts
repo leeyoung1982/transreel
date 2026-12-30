@@ -123,4 +123,66 @@ describe('cue-merger', () => {
     const merged = mergeCues([{ startMs: 0, endMs: 25600, text: monologue }], { isAsr: true });
     expect(merged.length).toBeGreaterThanOrEqual(5);
   });
+
+  it('merges simultaneous and staggered official cues without clamping words away', () => {
+    const cues = mergeCues([
+      { startMs: 1000, endMs: 3500, text: '- Are you coming?' },
+      { startMs: 1000, endMs: 3600, text: '- Almost ready.' },
+      { startMs: 5000, endMs: 7500, text: 'First speaker' },
+      { startMs: 5150, endMs: 7600, text: 'Second speaker' },
+      { startMs: 9000, endMs: 12000, text: 'Main dialogue' },
+      { startMs: 9600, endMs: 10800, text: '[SIGN TEXT]' },
+    ]);
+
+    expect(cues).toEqual([
+      { id: 0, startMs: 1000, endMs: 3600, original: '- Are you coming? - Almost ready.' },
+      { id: 1, startMs: 5000, endMs: 7600, original: 'First speaker Second speaker' },
+      { id: 2, startMs: 9000, endMs: 12000, original: 'Main dialogue [SIGN TEXT]' },
+    ]);
+  });
+
+  it('keeps long official cues intact and preserves identical text across long pauses', () => {
+    const line =
+      'This is a perfectly normal two-line official Netflix subtitle that happens to exceed one hundred and ten characters slightly.';
+    const cues = mergeCues([
+      { startMs: 0, endMs: 5000, text: line },
+      { startMs: 6000, endMs: 7000, text: 'Hello' },
+      { startMs: 11000, endMs: 12000, text: 'Hello' },
+    ]);
+
+    expect(cues).toHaveLength(3);
+    expect(cues[0].original).toBe(line);
+    expect(cues[1]).toMatchObject({ startMs: 6000, endMs: 7000, original: 'Hello' });
+    expect(cues[2]).toMatchObject({ startMs: 11000, endMs: 12000, original: 'Hello' });
+  });
+
+  it('enforces word boundaries on ASR prefix growth so first words are never dropped', () => {
+    const cues = mergeCues(
+      [
+        { startMs: 0, endMs: 400, text: 'No' },
+        { startMs: 450, endMs: 1400, text: 'Nobody knows' },
+        { startMs: 3000, endMs: 3500, text: 'hello' },
+        { startMs: 3550, endMs: 4500, text: 'hello world.' },
+        { startMs: 6000, endMs: 6400, text: 'Wait' },
+        { startMs: 6450, endMs: 7200, text: 'Waiting' },
+      ],
+      { isAsr: true },
+    );
+
+    expect(cues).toHaveLength(3);
+    expect(cues[0].original).toBe('No Nobody knows');
+    expect(cues[1].original).toBe('hello world.');
+    expect(cues[2].original).toBe('Wait Waiting');
+  });
+
+  it('keeps distinct rapid non-overlapping incremental cues within 600ms', () => {
+    const existing = [
+      { id: 0, startMs: 1000, endMs: 1200, original: 'Hey', translation: '嘿' },
+    ];
+    const res = mergeIncrementalCues(existing, [
+      { startMs: 1250, endMs: 1550, text: 'Wait.' },
+    ]);
+    expect(res.addedCount).toBe(1);
+    expect(res.cues.map((c) => c.original)).toEqual(['Hey', 'Wait.']);
+  });
 });

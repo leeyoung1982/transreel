@@ -14,13 +14,28 @@ export function extractYouTubeVideoId(search: string, pathname: string): string 
 
 export function decodeHtmlEntities(input: string): string {
   return input
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)));
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&mdash;/gi, '—')
+    .replace(/&ndash;/gi, '–')
+    .replace(/&hellip;/gi, '…')
+    .replace(/&lsquo;/gi, '‘')
+    .replace(/&rsquo;/gi, '’')
+    .replace(/&ldquo;/gi, '“')
+    .replace(/&rdquo;/gi, '”')
+    .replace(/&(?:lrm|rlm);/gi, '')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#x([0-9a-fA-F]+);/gi, (m, hex: string) => {
+      const cp = parseInt(hex, 16);
+      return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m;
+    })
+    .replace(/&#(\d+);/g, (m, dec: string) => {
+      const cp = parseInt(dec, 10);
+      return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m;
+    })
+    .replace(/&amp;/gi, '&');
 }
 
 function normalizeText(raw: string): string {
@@ -76,6 +91,16 @@ export function parseYouTubeJson3(input: string | Json3Payload): RawCue[] {
       prev.endMs = Math.max(prev.endMs, endMs);
       continue;
     }
+
+    // Merge simultaneous / near-simultaneous overlapping events so neither speaker/line is clamped away.
+    if (prev && startMs >= prev.startMs && startMs - prev.startMs <= 250 && startMs < prev.endMs) {
+      if (prev.text !== text) {
+        prev.text = `${prev.text} ${text}`;
+      }
+      prev.endMs = Math.max(prev.endMs, endMs);
+      continue;
+    }
+
     cues.push({ startMs, endMs, text });
   }
 
@@ -83,7 +108,7 @@ export function parseYouTubeJson3(input: string | Json3Payload): RawCue[] {
   for (let i = 0; i < cues.length - 1; i++) {
     const cur = cues[i];
     const next = cues[i + 1];
-    if (cur.endMs > next.startMs && next.startMs > cur.startMs) {
+    if (cur.endMs > next.startMs && next.startMs > cur.startMs + 250) {
       cur.endMs = next.startMs;
     }
   }
@@ -91,46 +116,53 @@ export function parseYouTubeJson3(input: string | Json3Payload): RawCue[] {
   return cues;
 }
 
-const xmlParser = new XMLParser({
+type OrderedXmlNode = Record<string, unknown> & { ':@'?: Record<string, string> };
+
+const orderedXmlParser = new XMLParser({
+  preserveOrder: true,
   ignoreAttributes: false,
-  attributeNamePrefix: '@_',
+  attributeNamePrefix: '',
   textNodeName: '#text',
   parseTagValue: false,
   trimValues: false,
+  unpairedTags: ['br'],
 });
 
-function extractText(node: unknown): string {
-  if (typeof node === 'string') return node;
-  if (typeof node === 'number') return String(node);
-  if (Array.isArray(node)) return node.map(extractText).join(' ');
-  if (node && typeof node === 'object') {
-    const obj = node as Record<string, unknown>;
-    if (typeof obj['#text'] === 'string') return obj['#text'];
-    if (Array.isArray(obj.s)) return obj.s.map(extractText).join('');
-    if (obj.s) return extractText(obj.s);
+function collectDomNodeText(node: Node): string {
+  if (node.nodeType === 3 || node.nodeType === 4) {
+    return node.nodeValue || '';
   }
-  return '';
+  if (node.nodeType !== 1) return '';
+  const el = node as Element;
+  const local = (el.localName || el.tagName || '').toLowerCase();
+  if (local === 'br') return ' ';
+  let out = '';
+  for (let i = 0; i < el.childNodes.length; i++) {
+    out += collectDomNodeText(el.childNodes[i]);
+  }
+  return out;
 }
 
-export function parseYouTubeXml(xml: string): RawCue[] {
-  const trimmed = xml.trim();
-  if (!trimmed) return [];
-  const doc = xmlParser.parse(trimmed) as {
-    transcript?: { text?: unknown };
-    timedtext?: { body?: { p?: unknown } };
-  };
+function parseYouTubeXmlWithDom(trimmed: string): RawCue[] | null {
+  if (typeof DOMParser === 'undefined') return null;
+  let doc: Document;
+  try {
+    doc = new DOMParser().parseFromString(trimmed, 'application/xml');
+  } catch {
+    return null;
+  }
+  if (doc.getElementsByTagName('parsererror').length > 0 || !doc.documentElement) {
+    return null;
+  }
 
   const cues: RawCue[] = [];
-
-  // Legacy format: <transcript><text start="1.23" dur="2.5">...</text></transcript>
-  const textNodes = doc.transcript?.text;
-  if (textNodes) {
-    const list = Array.isArray(textNodes) ? textNodes : [textNodes];
-    for (const node of list) {
-      const rec = node as Record<string, unknown>;
-      const startSec = Number(rec['@_start']) || 0;
-      const durSec = Number(rec['@_dur']) || 2.5;
-      const text = normalizeText(extractText(node));
+  const textEls = doc.getElementsByTagName('text');
+  if (doc.documentElement.localName === 'transcript' && textEls.length > 0) {
+    for (let i = 0; i < textEls.length; i++) {
+      const el = textEls[i];
+      const startSec = Number(el.getAttribute('start')) || 0;
+      const durSec = Number(el.getAttribute('dur')) || 2.5;
+      const text = normalizeText(collectDomNodeText(el));
       if (!text) continue;
       cues.push({
         startMs: Math.max(0, Math.round(startSec * 1000)),
@@ -141,20 +173,91 @@ export function parseYouTubeXml(xml: string): RawCue[] {
     return cues;
   }
 
-  // srv3 format: <timedtext><body><p t="1230" d="2500"><s>...</s></p></body></timedtext>
-  const pNodes = doc.timedtext?.body?.p;
-  if (pNodes) {
-    const list = Array.isArray(pNodes) ? pNodes : [pNodes];
-    for (const node of list) {
-      const rec = node as Record<string, unknown>;
-      const startMs = Math.max(0, Math.round(Number(rec['@_t']) || 0));
-      const durMs = Math.max(200, Math.round(Number(rec['@_d']) || 2500));
-      const text = normalizeText(extractText(node));
-      if (!text) continue;
-      cues.push({ startMs, endMs: startMs + durMs, text });
+  const pEls = doc.getElementsByTagName('p');
+  for (let i = 0; i < pEls.length; i++) {
+    const el = pEls[i];
+    const startMs = Math.max(0, Math.round(Number(el.getAttribute('t')) || 0));
+    const durMs = Math.max(200, Math.round(Number(el.getAttribute('d')) || 2500));
+    const text = normalizeText(collectDomNodeText(el));
+    if (!text) continue;
+    cues.push({ startMs, endMs: startMs + durMs, text });
+  }
+  return cues;
+}
+
+function collectOrderedXmlText(nodes: OrderedXmlNode[]): string {
+  const parts: string[] = [];
+  for (const node of nodes) {
+    for (const key of Object.keys(node)) {
+      if (key === ':@') continue;
+      if (key === '#text') {
+        parts.push(String(node[key]));
+      } else if (key.toLowerCase() === 'br') {
+        parts.push(' ');
+        if (Array.isArray(node[key]) && (node[key] as OrderedXmlNode[]).length > 0) {
+          parts.push(collectOrderedXmlText(node[key] as OrderedXmlNode[]));
+        }
+      } else if (Array.isArray(node[key])) {
+        parts.push(collectOrderedXmlText(node[key] as OrderedXmlNode[]));
+      }
     }
   }
+  return parts.join('');
+}
 
+export function parseYouTubeXml(xml: string): RawCue[] {
+  const trimmed = xml.trim();
+  if (!trimmed) return [];
+
+  const domResult = parseYouTubeXmlWithDom(trimmed);
+  if (domResult) return domResult;
+
+  const doc = orderedXmlParser.parse(trimmed) as OrderedXmlNode[];
+  const cues: RawCue[] = [];
+
+  const walk = (nodes: OrderedXmlNode[], mode: 'root' | 'transcript' | 'timedtext') => {
+    for (const node of nodes) {
+      const attrs = node[':@'] || {};
+      for (const key of Object.keys(node)) {
+        if (key === ':@' || key === '#text' || key === '?xml') continue;
+        const children = node[key];
+        if (!Array.isArray(children)) continue;
+        const lower = key.toLowerCase();
+
+        if (lower === 'transcript') {
+          walk(children as OrderedXmlNode[], 'transcript');
+          continue;
+        }
+        if (lower === 'timedtext') {
+          walk(children as OrderedXmlNode[], 'timedtext');
+          continue;
+        }
+        if (mode === 'transcript' && lower === 'text') {
+          const startSec = Number(attrs.start) || 0;
+          const durSec = Number(attrs.dur) || 2.5;
+          const text = normalizeText(collectOrderedXmlText(children as OrderedXmlNode[]));
+          if (!text) continue;
+          cues.push({
+            startMs: Math.max(0, Math.round(startSec * 1000)),
+            endMs: Math.max(0, Math.round((startSec + Math.max(0.2, durSec)) * 1000)),
+            text,
+          });
+          continue;
+        }
+        if (mode === 'timedtext' && lower === 'p') {
+          const startMs = Math.max(0, Math.round(Number(attrs.t) || 0));
+          const durMs = Math.max(200, Math.round(Number(attrs.d) || 2500));
+          const text = normalizeText(collectOrderedXmlText(children as OrderedXmlNode[]));
+          if (!text) continue;
+          cues.push({ startMs, endMs: startMs + durMs, text });
+          continue;
+        }
+        walk(children as OrderedXmlNode[], mode);
+      }
+    }
+  };
+
+  walk(doc, 'root');
   return cues;
 }
 

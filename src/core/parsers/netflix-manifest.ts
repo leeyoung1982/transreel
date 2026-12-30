@@ -12,11 +12,13 @@ export interface RawNfDownloadable {
 
 export interface RawNfTrack {
   id?: string;
+  new_track_id?: string;
   language?: string;
   bcp47?: string;
   languageDescription?: string;
   trackType?: string;
   rawTrackType?: string;
+  subType?: string;
   isForcedNarrative?: boolean;
   isNoneTrack?: boolean;
   isImageBased?: boolean;
@@ -123,10 +125,26 @@ export function extractTracks(rawTracks: RawNfTrack[]): TrackInfo[] {
     const urls = preferTtml ? [...ttmlUrls, ...vttUrls] : vttUrls;
     if (!urls.length) continue;
 
+    const rawTrackTypeLower = t.rawTrackType?.toLowerCase() || '';
+    const trackTypeUpper = t.trackType?.toUpperCase() || '';
+    const subTypeUpper = t.subType?.toUpperCase() || '';
+    const descLower = (t.languageDescription || '').toLowerCase();
+    const newTrackIdLower = (t.new_track_id || '').toLowerCase();
+
     const isForced = Boolean(
       t.isForcedNarrative ||
-        t.rawTrackType?.toLowerCase() === 'forcednarrative' ||
-        t.trackType?.toUpperCase() === 'FORCED_NARRATIVE',
+        rawTrackTypeLower === 'forcednarrative' ||
+        trackTypeUpper === 'FORCED_NARRATIVE' ||
+        subTypeUpper === 'FORCED' ||
+        newTrackIdLower.includes('|forced') ||
+        /\bforced\b/.test(descLower),
+    );
+
+    const isCC = Boolean(
+      rawTrackTypeLower === 'closedcaptions' ||
+        trackTypeUpper === 'ASSISTIVE' ||
+        trackTypeUpper === 'CLOSEDCAPTIONS' ||
+        /\[\s*cc\s*\]|\(\s*cc\s*\)|\bclosed captions?\b|\bsdh\b/.test(descLower),
     );
 
     out.push({
@@ -134,6 +152,7 @@ export function extractTracks(rawTracks: RawNfTrack[]): TrackInfo[] {
       lang,
       label: t.languageDescription || lang,
       isForced,
+      isCC,
       url: urls[0],
       urls,
       format: preferTtml ? 'ttml' : 'webvtt',

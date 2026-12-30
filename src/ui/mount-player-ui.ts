@@ -5,6 +5,7 @@ import { PlayerApp } from './PlayerApp';
 import type { SubtitleSessionController } from '@/core/engine/controller';
 import { cancelWordLookupPort, getBrandIconUrl, logDiag } from '@/adapters/transport';
 import type { DiagValue } from '@/core/debug/logger';
+import type { Platform } from '@/types/subtitle';
 import { subscribeLocale, t } from '@/core/i18n';
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -79,6 +80,94 @@ export function computeResponsiveFontSize(
     transPx,
     isNarrow: containerWidth < 600,
   };
+}
+
+function isVisibleControlEl(el: HTMLElement): boolean {
+  const cs = getComputedStyle(el);
+  if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+  const opacity = parseFloat(cs.opacity);
+  if (Number.isFinite(opacity) && opacity <= 0.05) return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 12 && r.height > 8;
+}
+
+const QUIET_SEEK_CLASS = 'butea-quiet-seek';
+const QUIET_SEEK_MS = 4200;
+const POINTER_WAKE_PX = 6;
+
+/**
+ * Measure how many pixels above the player bottom edge the subtitle timeline should lift
+ * so it sits cleanly above visible YouTube / Netflix native bottom controls.
+ */
+export function measureNativeBottomBarOffset(
+  platform: Platform,
+  playerEl: HTMLElement | null,
+  root: ParentNode = document,
+): number {
+  const docEl = root instanceof Document ? root.documentElement : document.documentElement;
+  if (docEl?.classList.contains(QUIET_SEEK_CLASS)) return 0;
+  if (!playerEl || (platform !== 'netflix' && platform !== 'youtube')) return 0;
+  const playerRect = playerEl.getBoundingClientRect();
+  if (playerRect.height < 120) return 0;
+
+  const maxOffset = Math.round(playerRect.height * 0.35);
+  const bottomHalfY = playerRect.top + playerRect.height * 0.5;
+
+  if (platform === 'youtube') {
+    if (playerEl.classList.contains('ytp-autohide')) return 0;
+    const chrome =
+      playerEl.querySelector<HTMLElement>('.ytp-chrome-bottom') ||
+      root.querySelector<HTMLElement>('#movie_player .ytp-chrome-bottom');
+    if (!chrome || !isVisibleControlEl(chrome)) return 0;
+    const r = chrome.getBoundingClientRect();
+    if (r.top <= bottomHalfY) return 0;
+    return Math.max(0, Math.min(maxOffset, Math.round(playerRect.bottom - r.top) + 4));
+  }
+
+  const selector = [
+    '[data-uia="timeline"]',
+    '[data-uia="timeline-bar"]',
+    '[data-uia="scrubber-bar"]',
+    '[data-uia="scrubber-component"]',
+    '.watch-video--bottom-controls-container',
+    '[data-uia="control-audio-subtitle"]',
+  ].join(', ');
+
+  const candidates = new Set<HTMLElement>();
+  for (const el of Array.from(playerEl.querySelectorAll<HTMLElement>(selector))) {
+    candidates.add(el);
+  }
+  if (candidates.size === 0) {
+    for (const el of Array.from(root.querySelectorAll<HTMLElement>(selector))) {
+      candidates.add(el);
+    }
+  }
+
+  const audioSubBtn =
+    playerEl.querySelector<HTMLElement>('[data-uia="control-audio-subtitle"]') ||
+    root.querySelector<HTMLElement>('[data-uia="control-audio-subtitle"]');
+  if (audioSubBtn) {
+    let cur: HTMLElement | null = audioSubBtn.parentElement;
+    for (let depth = 0; depth < 4 && cur; depth++) {
+      const r = cur.getBoundingClientRect();
+      if (r.top >= playerRect.top + playerRect.height * 0.55 && r.height <= maxOffset) {
+        candidates.add(cur);
+      }
+      cur = cur.parentElement;
+    }
+  }
+
+  let minTop = Infinity;
+  for (const el of candidates) {
+    if (!isVisibleControlEl(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.top > bottomHalfY && r.bottom <= playerRect.bottom + 8) {
+      if (r.top < minTop) minTop = r.top;
+    }
+  }
+
+  if (!Number.isFinite(minTop)) return 0;
+  return Math.max(0, Math.min(maxOffset, Math.round(playerRect.bottom - minTop) + 8));
 }
 
 const NATIVE_BTN_STYLE_ID = 'butea-sub-native-btn-style';
@@ -441,6 +530,25 @@ function ensureLayoutStyle(): HTMLStyleElement {
       max-width: calc(100vw - var(--butea-sb-w)) !important;
       object-fit: contain !important;
     }
+    html.butea-quiet-seek[data-butea-platform="netflix"] .watch-video [data-uia="controls-standard"],
+    html.butea-quiet-seek[data-butea-platform="netflix"] .watch-video .watch-video--bottom-controls-container,
+    html.butea-quiet-seek[data-butea-platform="netflix"] .watch-video .watch-video--back-container,
+    html.butea-quiet-seek[data-butea-platform="netflix"] .watch-video .watch-video--flag-container,
+    html.butea-quiet-seek[data-butea-platform="netflix"] .watch-video .watch-video--evidence-overlay,
+    html.butea-quiet-seek[data-butea-platform="netflix"] .watch-video [data-uia="scrubber-bar"],
+    html.butea-quiet-seek[data-butea-platform="netflix"] .watch-video [data-uia="scrubber-component"],
+    html.butea-quiet-seek[data-butea-platform="netflix"] .watch-video :is(div, section, nav):not(:has(video)):not(:has(#butea-sub-host)):has([data-uia="control-audio-subtitle"]),
+    html.butea-quiet-seek[data-butea-platform="netflix"] .watch-video :is(div, section, nav):not(:has(video)):not(:has(#butea-sub-host)):has([data-uia="timeline"]),
+    html.butea-quiet-seek[data-butea-platform="netflix"] .watch-video :is(div, section, nav):not(:has(video)):not(:has(#butea-sub-host)):has([data-uia="timeline-bar"]),
+    html.butea-quiet-seek[data-butea-platform="youtube"] #movie_player .ytp-chrome-bottom,
+    html.butea-quiet-seek[data-butea-platform="youtube"] #movie_player .ytp-gradient-bottom,
+    html.butea-quiet-seek[data-butea-platform="youtube"] #movie_player .ytp-chrome-top,
+    html.butea-quiet-seek[data-butea-platform="youtube"] #movie_player .ytp-gradient-top {
+      opacity: 0 !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+      transition: none !important;
+    }
   `;
   document.head.appendChild(el);
   return el;
@@ -664,62 +772,153 @@ export function mountPlayerUi(
   document.addEventListener('fullscreenchange', attachToAnchor);
   document.addEventListener('webkitfullscreenchange', attachToAnchor);
 
+  const suppressedKeys = new Set<string>();
+  let quietSeekTimer: number | null = null;
+  let quietSeekActive = false;
+  let lastPointerX: number | null = null;
+  let lastPointerY: number | null = null;
+  let quietOriginX: number | null = null;
+  let quietOriginY: number | null = null;
+
+  const swallowKey = (e: KeyboardEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+  };
+
+  const clearQuietSeek = () => {
+    if (quietSeekTimer !== null) {
+      window.clearTimeout(quietSeekTimer);
+      quietSeekTimer = null;
+    }
+    quietSeekActive = false;
+    quietOriginX = null;
+    quietOriginY = null;
+    document.documentElement.classList.remove(QUIET_SEEK_CLASS);
+  };
+
+  const enterQuietSeek = () => {
+    if (platform !== 'netflix' && platform !== 'youtube') return;
+    document.documentElement.setAttribute('data-butea-platform', platform);
+    document.documentElement.classList.add(QUIET_SEEK_CLASS);
+    quietSeekActive = true;
+    quietOriginX = lastPointerX;
+    quietOriginY = lastPointerY;
+    if (quietSeekTimer !== null) window.clearTimeout(quietSeekTimer);
+    quietSeekTimer = window.setTimeout(clearQuietSeek, QUIET_SEEK_MS);
+  };
+
+  const handlePointerMove = (e: PointerEvent) => {
+    lastPointerX = e.clientX;
+    lastPointerY = e.clientY;
+    if (!quietSeekActive) return;
+    if (quietOriginX === null || quietOriginY === null) {
+      quietOriginX = e.clientX;
+      quietOriginY = e.clientY;
+      if (Math.hypot(e.movementX || 0, e.movementY || 0) >= POINTER_WAKE_PX) {
+        clearQuietSeek();
+      }
+      return;
+    }
+    if (Math.hypot(e.clientX - quietOriginX, e.clientY - quietOriginY) >= POINTER_WAKE_PX) {
+      clearQuietSeek();
+    }
+  };
+
+  const handlePointerDown = () => {
+    if (quietSeekActive) clearQuietSeek();
+  };
+
+  const handleWindowBlur = () => {
+    suppressedKeys.clear();
+  };
+
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (isEditableTarget(e.target)) return;
     const snap = controller.getSnapshot();
+    const key = e.key.toLowerCase();
     if (e.key === 'Escape') {
       if (snap.wordLookup) {
-        e.preventDefault();
-        e.stopPropagation();
+        swallowKey(e);
+        suppressedKeys.add(key);
         cancelWordLookupPort();
         controller.closeWordLookup();
         return;
       }
       if (snap.menuOpen) {
-        e.preventDefault();
-        e.stopPropagation();
+        swallowKey(e);
+        suppressedKeys.add(key);
         controller.setMenuOpen(false);
         return;
       }
     }
-    if (!snap.shortcutsEnabled || !snap.mediaId) return;
+    if (!snap.shortcutsEnabled || !snap.mediaId) {
+      if (quietSeekActive) clearQuietSeek();
+      return;
+    }
 
-    const key = e.key.toLowerCase();
     if (key === 'a') {
-      e.preventDefault();
-      e.stopPropagation();
+      swallowKey(e);
+      suppressedKeys.add(key);
+      if (snap.cues.length > 0) enterQuietSeek();
       controller.prevCue();
     } else if (key === 's') {
-      e.preventDefault();
-      e.stopPropagation();
+      swallowKey(e);
+      suppressedKeys.add(key);
+      if (snap.cues.length > 0) enterQuietSeek();
       controller.replayCue();
     } else if (key === 'd') {
-      e.preventDefault();
-      e.stopPropagation();
+      swallowKey(e);
+      suppressedKeys.add(key);
+      if (snap.cues.length > 0) enterQuietSeek();
       controller.nextCue();
     } else if (key === 'e') {
-      e.preventDefault();
-      e.stopPropagation();
+      swallowKey(e);
+      suppressedKeys.add(key);
       controller.toggleBlurOriginal();
     } else if (key === 'r') {
-      e.preventDefault();
-      e.stopPropagation();
+      swallowKey(e);
+      suppressedKeys.add(key);
       controller.toggleBlurTranslation();
     } else if (key === 'b') {
-      e.preventDefault();
-      e.stopPropagation();
+      swallowKey(e);
+      suppressedKeys.add(key);
       controller.toggleSidebar();
+    } else if (quietSeekActive) {
+      clearQuietSeek();
+    }
+  };
+
+  const handleKeyPress = (e: KeyboardEvent) => {
+    if (suppressedKeys.has(e.key.toLowerCase())) {
+      swallowKey(e);
+    }
+  };
+
+  const handleKeyUp = (e: KeyboardEvent) => {
+    const key = e.key.toLowerCase();
+    if (suppressedKeys.has(key)) {
+      suppressedKeys.delete(key);
+      swallowKey(e);
     }
   };
 
   window.addEventListener('keydown', handleKeyDown, true);
+  window.addEventListener('keypress', handleKeyPress, true);
+  window.addEventListener('keyup', handleKeyUp, true);
+  window.addEventListener('pointermove', handlePointerMove, { passive: true });
+  window.addEventListener('pointerdown', handlePointerDown, true);
+  window.addEventListener('mousedown', handlePointerDown, true);
+  window.addEventListener('blur', handleWindowBlur);
 
   return {
     reanchor: attachToAnchor,
     dispose() {
       unsubController();
       unsubLocale();
+      clearQuietSeek();
+      suppressedKeys.clear();
       if (nativeDebounceTimer !== null) window.clearTimeout(nativeDebounceTimer);
       if (resizeTimer !== null) window.clearTimeout(resizeTimer);
       nativeObserver?.disconnect();
@@ -735,6 +934,12 @@ export function mountPlayerUi(
       document.removeEventListener('fullscreenchange', attachToAnchor);
       document.removeEventListener('webkitfullscreenchange', attachToAnchor);
       window.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('keypress', handleKeyPress, true);
+      window.removeEventListener('keyup', handleKeyUp, true);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerdown', handlePointerDown, true);
+      window.removeEventListener('mousedown', handlePointerDown, true);
+      window.removeEventListener('blur', handleWindowBlur);
       root?.unmount();
       root = null;
       host.remove();

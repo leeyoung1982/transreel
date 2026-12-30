@@ -32,6 +32,7 @@ export interface SessionSnapshot {
   fontSize: number;
   bgOpacity: number;
   bottomOffsetPct: number;
+  showTimeline: boolean;
   shortcutsEnabled: boolean;
   wordLookup: WordLookupState | null;
   hudMessage: string;
@@ -93,6 +94,7 @@ export class SubtitleSessionController {
       fontSize: p.fontSize,
       bgOpacity: p.bgOpacity,
       bottomOffsetPct: p.bottomOffsetPct,
+      showTimeline: p.showTimeline,
       shortcutsEnabled: p.shortcutsEnabled,
       wordLookup: null,
       hudMessage: '',
@@ -140,6 +142,7 @@ export class SubtitleSessionController {
       fontSize: prefs.fontSize,
       bgOpacity: prefs.bgOpacity,
       bottomOffsetPct: prefs.bottomOffsetPct,
+      showTimeline: prefs.showTimeline,
       shortcutsEnabled: prefs.shortcutsEnabled,
       ...(this.state.hudMessage && !this.state.hudIsError
         ? { hudMessage: '', hudUpdatedAt: Date.now() }
@@ -364,6 +367,20 @@ export class SubtitleSessionController {
     const clamped = Math.max(2, Math.min(45, pct));
     this.update({ bottomOffsetPct: clamped });
     this.playback.onPrefsPatch?.({ bottomOffsetPct: clamped });
+  }
+
+  toggleShowTimeline(): void {
+    const next = !this.state.showTimeline;
+    this.update({ showTimeline: next });
+    this.playback.onPrefsPatch?.({ showTimeline: next });
+  }
+
+  getCurrentTimeMs(): number {
+    return this.playback.getCurrentTimeMs();
+  }
+
+  isPaused(): boolean {
+    return this.playback.isPaused();
   }
 
   applyStrategy(strategy: 'native-dual' | 'ai'): void {
